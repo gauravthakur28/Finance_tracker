@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Finance Tracker</title>
+  <style>
+:root{--bg:#0f1724;--card:#172541;--muted:#9aa4b2;--accent:#06b6d4;--success:#16a34a;--danger:#ef4444}
+*{box-sizing:border-box}
+body{font-family:Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;margin:0;background:linear-gradient(180deg,#071023 0%, #071026 100%);color:#e6eef6}
+.topbar{padding:18px 24px;background:linear-gradient(90deg,rgba(255,255,255,0.02),transparent);display:flex;flex-direction:column}
+.topbar h1{margin:0;font-size:20px}
+.topbar .sub{margin:4px 0 0;font-size:12px;color:var(--muted)}
+.container{display:grid;grid-template-columns:1fr 360px;gap:20px;padding:20px;max-width:1150px;margin:20px auto}
+.left{min-width:0}
+.cards{display:flex;gap:12px;margin-bottom:16px}
+.card{background:rgba(255,255,255,0.03);padding:14px;border-radius:12px;flex:1}
+.card-title{font-size:12px;color:var(--muted)}
+.card-value{font-size:20px;margin-top:6px}
+.card-value.green{color:var(--success)}
+.card-value.red{color:var(--danger)}
+.form{background:rgba(255,255,255,0.02);padding:14px;border-radius:12px;margin-bottom:12px}
+.form h2{margin:0 0 10px}
+.row{display:flex;flex-direction:column;margin-bottom:8px}
+.row label{font-size:12px;color:var(--muted);margin-bottom:6px}
+.row input,.row select{padding:8px;border-radius:8px;border:1px solid rgba(255,255,255,0.03);background:transparent;color:inherit}
+.actions{display:flex;gap:8px}
+button{background:var(--accent);border:none;padding:8px 12px;border-radius:8px;color:#042027;cursor:pointer}
+button.ghost{background:transparent;color:var(--muted);border:1px solid rgba(255,255,255,0.03)}
+button.danger{background:var(--danger);color:#fff}
+.controls{display:flex;gap:10px;margin-bottom:12px}
+.table-wrap{max-height:300px;overflow:auto;background:rgba(255,255,255,0.02);padding:8px;border-radius:8px}
+table{width:100%;border-collapse:collapse}
+th,td{padding:8px;text-align:left;border-bottom:1px dashed rgba(255,255,255,0.03);font-size:13px}
+.right{display:flex;flex-direction:column;gap:12px}
+.chart-card{background:rgba(255,255,255,0.02);padding:12px;border-radius:12px}
+.legend{font-size:12px;color:var(--muted);padding:6px}
+.foot{text-align:center;padding:12px;color:var(--muted)}
+@media(max-width:900px){.container{grid-template-columns:1fr;padding:12px}.right{order:2}}
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <h1>Finance Tracker</h1>
+    <p class="sub">Advanced demo • LocalStorage • Charts</p>
+  </header>
+
+  <main class="container">
+    <section class="left">
+      <div class="cards">
+        <div class="card" id="balance-card">
+          <div class="card-title">Balance</div>
+          <div class="card-value" id="balance">₹0</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Total Income</div>
+          <div class="card-value green" id="total-income">₹0</div>
+        </div>
+        <div class="card">
+          <div class="card-title">Total Expense</div>
+          <div class="card-value red" id="total-expense">₹0</div>
+        </div>
+      </div>
+
+      <form id="txn-form" class="form">
+        <h2>Add Transaction</h2>
+        <div class="row"><label>Date</label><input type="date" id="date" required></div>
+        <div class="row"><label>Type</label><select id="type"><option value="expense">Expense</option><option value="income">Income</option></select></div>
+        <div class="row"><label>Category</label><input type="text" id="category" placeholder="e.g., Groceries, Salary" required></div>
+        <div class="row"><label>Amount (₹)</label><input type="number" id="amount" step="0.01" required></div>
+        <div class="row"><label>Description</label><input type="text" id="desc" placeholder="optional"></div>
+        <div class="row actions"><button type="submit" id="submit">Add</button><button type="button" id="reset-form" class="ghost">Reset</button></div>
+      </form>
+
+      <div class="controls">
+        <div><label>Filter month</label><input type="month" id="filter-month"></div>
+        <div><label>Type</label><select id="filter-type"><option value="all">All</option><option value="income">Income</option><option value="expense">Expense</option></select></div>
+        <div><label>Search</label><input type="search" id="search" placeholder="category or description"></div>
+      </div>
+
+      <div class="table-wrap">
+        <table id="tx-table">
+          <thead><tr><th>Date</th><th>Type</th><th>Category</th><th>Description</th><th>Amount (₹)</th><th>Actions</th></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+
+      <div class="bottom-actions">
+        <button id="export-csv">Export CSV</button>
+        <button id="clear-all" class="danger">Clear All</button>
+      </div>
+    </section>
+
+    <aside class="right">
+      <div class="chart-card"><h3>Income vs Expense</h3><canvas id="donutChart"></canvas></div>
+      <div class="chart-card"><h3>Monthly Trend (₹)</h3><canvas id="lineChart"></canvas></div>
+      <div class="legend"><small>Tip: Click a chart legend to toggle datasets.</small></div>
+    </aside>
+  </main>
+
+  <footer class="foot">Made for college demo — open index.html in browser</footer>
+
+  <script>
+const LS_KEY='ft_transactions_v1';let transactions=[];let editId=null;
+const balanceEl=document.getElementById('balance'),incomeEl=document.getElementById('total-income'),expenseEl=document.getElementById('total-expense'),tbody=document.querySelector('#tx-table tbody'),form=document.getElementById('txn-form'),dateInput=document.getElementById('date'),typeInput=document.getElementById('type'),categoryInput=document.getElementById('category'),amountInput=document.getElementById('amount'),descInput=document.getElementById('desc'),submitBtn=document.getElementById('submit'),resetBtn=document.getElementById('reset-form'),filterMonth=document.getElementById('filter-month'),filterType=document.getElementById('filter-type'),searchInput=document.getElementById('search'),exportBtn=document.getElementById('export-csv'),clearAllBtn=document.getElementById('clear-all');
+let donutChart,lineChart;
+function load(){const r=localStorage.getItem(LS_KEY);transactions=r?JSON.parse(r):[]}
+function save(){localStorage.setItem(LS_KEY,JSON.stringify(transactions))}
+function formatCurrency(n){return'₹'+Number(n).toLocaleString('en-IN',{minimumFractionDigits:0,maximumFractionDigits:2})}
+function calc(){const i=transactions.filter(t=>t.type==='income').reduce((s,t)=>s+Number(t.amount),0),e=transactions.filter(t=>t.type==='expense').reduce((s,t)=>s+Number(t.amount),0),b=i-e;incomeEl.textContent=formatCurrency(i);expenseEl.textContent=formatCurrency(e);balanceEl.textContent=formatCurrency(b);return{income:i,expense:e}}
+function renderTable(){const m=filterMonth.value,tp=filterType.value,q=searchInput.value.trim().toLowerCase();tbody.innerHTML='';const f=transactions.filter(t=>{if(tp!=='all'&&t.type!==tp)return!1;if(m){const mm=t.date.slice(0,7);if(mm!==m)return!1}if(q){if(!(t.category.toLowerCase().includes(q)||(t.desc||'').toLowerCase().includes(q)))return!1}return!0}).sort((a,b)=>new Date(b.date)-new Date(a.date));for(const t of f){const tr=document.createElement('tr');tr.innerHTML=`<td>${t.date}</td><td>${t.type}</td><td>${t.category}</td><td>${t.desc||''}</td><td>${formatCurrency(t.amount)}</td><td><button data-id=\"${t.id}\" class=\"edit\">Edit</button><button data-id=\"${t.id}\" class=\"del\">Del</button></td>`;tbody.appendChild(tr)}}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+form.addEventListener('submit',e=>{e.preventDefault();const p={id:editId||uid(),date:dateInput.value||new Date().toISOString().slice(0,10),type:typeInput.value,category:categoryInput.value.trim(),amount:Number(amountInput.value)||0,desc:descInput.value.trim()};if(!p.category||p.amount<=0){alert('Enter valid category and amount');return}if(editId){transactions=transactions.map(t=>t.id===editId?p:t);editId=null;submitBtn.textContent='Add'}else transactions.push(p);save();renderAll();form.reset()});
+resetBtn.addEventListener('click',()=>{form.reset();editId=null;submitBtn.textContent='Add'});
+tbody.addEventListener('click',e=>{const id=e.target.dataset.id;if(e.target.classList.contains('del')){if(confirm('Delete this transaction?')){transactions=transactions.filter(t=>t.id!==id);save();renderAll()}}if(e.target.classList.contains('edit')){const t=transactions.find(x=>x.id===id);if(!t)return;editId=id;dateInput.value=t.date;typeInput.value=t.type;categoryInput.value=t.category;amountInput.value=t.amount;descInput.value=t.desc;submitBtn.textContent='Update';window.scrollTo({top:0,behavior:'smooth'})}});
+filterMonth.addEventListener('change',renderTable);filterType.addEventListener('change',renderTable);searchInput.addEventListener('input',renderTable);
+exportBtn.addEventListener('click',()=>{if(!transactions.length){alert('No transactions to export');return}const rows=[['id','date','type','category','desc','amount'],...transactions.map(t=>[t.id,t.date,t.type,t.category,t.desc,t.amount])];const csv=rows.map(r=>r.map(v=>'\"'+String(v).replace(/\"/g,'\"\"')+'\"').join(',')).join('\\n');const blob=new Blob([csv],{type:'text/csv'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='transactions.csv';a.click();URL.revokeObjectURL(url)});
+clearAllBtn.addEventListener('click',()=>{if(confirm('Clear all transactions?')){transactions=[];save();renderAll()}});
+function makeCharts(){const{income,expense}=calc();const d=document.getElementById('donutChart');if(donutChart)donutChart.destroy();donutChart=new Chart(d,{type:'doughnut',data:{labels:['Income','Expense'],datasets:[{data:[income,expense],backgroundColor:['#10b981','#ef4444']}]},options:{responsive:true,plugins:{legend:{position:'bottom'}}}});const m=getLast12Months(),mi=m.map(x=>sumForMonth(x,'income')),me=m.map(x=>sumForMonth(x,'expense')),l=document.getElementById('lineChart');if(lineChart)lineChart.destroy();lineChart=new Chart(l,{type:'line',data:{labels:m.map(x=>x.slice(5)),datasets:[{label:'Income',data:mi,fill:!1,tension:.3,pointRadius:3},{label:'Expense',data:me,fill:!1,tension:.3,pointRadius:3}]},options:{responsive:true,scales:{y:{beginAtZero:true}},plugins:{legend:{position:'bottom'}}}})}
+function sumForMonth(m,t){return transactions.filter(x=>x.date.slice(0,7)===m&&x.type===t).reduce((s,t)=>s+Number(t.amount),0)}
+function getLast12Months(){const a=[],d=new Date;for(let i=11;i>=0;i--){const dt=new Date(d.getFullYear(),d.getMonth()-i,1);a.push(dt.toISOString().slice(0,7))}return a}
+function renderAll(){renderTable();makeCharts()}
+load();renderAll();
+  </script>
+</body>
+</html>
